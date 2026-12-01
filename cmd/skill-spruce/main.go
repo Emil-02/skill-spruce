@@ -13,7 +13,7 @@ import (
 	"github.com/Emil-02/skill-spruce/internal/score"
 )
 
-const version = "0.1.0"
+var version = "0.1.0"
 
 type options struct {
 	path   string

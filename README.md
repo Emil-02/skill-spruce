@@ -10,6 +10,8 @@ go install github.com/Emil-02/skill-spruce/cmd/skill-spruce@latest
 skill-spruce check .
 ```
 
+Tanpa Go: unduh binary dari [rilis terbaru](https://github.com/Emil-02/skill-spruce/releases/latest).
+
 ## Yang diperiksa
 
 | Aturan | Bobot | Pertanyaan yang dijawab |
