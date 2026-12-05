@@ -10,7 +10,7 @@ go install github.com/Emil-02/skill-spruce/cmd/skill-spruce@latest
 skill-spruce check .
 ```
 
-Tanpa Go: unduh binary dari [rilis terbaru](https://github.com/Emil-02/skill-spruce/releases/latest).
+Tanpa Go: `brew install emil-02/tap/skill-spruce` (macOS/Linux), atau unduh binary dari [rilis terbaru](https://github.com/Emil-02/skill-spruce/releases/latest).
 
 ## Yang diperiksa
 
