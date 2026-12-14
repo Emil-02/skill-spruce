@@ -1,6 +1,7 @@
 package score
 
 import (
+	"context"
 	"math"
 	"sort"
 
@@ -18,11 +19,14 @@ type Report struct {
 
 var statusWeight = map[string]int{"skip": 0, "pass": 1, "warn": 2, "fail": 3}
 
-func Evaluate(docs []scan.Document, cfg config.Config) Report {
+// Evaluate menjalankan aturan aktif pada setiap dokumen. Untuk setiap aturan,
+// hasil terburuk di antara semua dokumen yang dipakai.
+func Evaluate(docs []scan.Document, active []rules.Rule) Report {
+	ctx := context.Background()
 	combined := map[string]rules.Result{}
 	for _, doc := range docs {
-		for _, rule := range rules.All() {
-			res := rule.Run(nil, doc)
+		for _, rule := range active {
+			res := rule.Run(ctx, doc)
 			old, ok := combined[res.ID]
 			if !ok || statusWeight[res.Status] > statusWeight[old.Status] {
 				combined[res.ID] = res
@@ -38,7 +42,7 @@ func Evaluate(docs []scan.Document, cfg config.Config) Report {
 
 	rep := Report{Results: []rules.Result{}, Files: []string{}}
 	order := map[string]int{}
-	for i, r := range rules.All() {
+	for i, r := range active {
 		order[r.ID()] = i
 	}
 	sort.Slice(ids, func(i, j int) bool { return order[ids[i]] < order[ids[j]] })

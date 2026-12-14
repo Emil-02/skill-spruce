@@ -2,6 +2,7 @@ package rules
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -210,6 +211,52 @@ func (r Progressive) Run(_ context.Context, doc scan.Document) Result {
 		return result(r, doc, "warn", "detail tidak dipisah ke references/", "pindahkan aturan panjang ke references/")
 	}
 	return result(r, doc, "pass", "", "")
+}
+
+// configured membungkus aturan dengan bobot dari konfigurasi.
+type configured struct {
+	Rule
+	weight int
+}
+
+func (c configured) Weight() int { return c.weight }
+
+func (c configured) Run(ctx context.Context, doc scan.Document) Result {
+	res := c.Rule.Run(ctx, doc)
+	res.Weight = c.weight
+	return res
+}
+
+// IDs mengembalikan id semua aturan bawaan sesuai urutan.
+func IDs() []string {
+	all := All()
+	ids := make([]string, len(all))
+	for i, r := range all {
+		ids[i] = r.ID()
+	}
+	return ids
+}
+
+// Active mengembalikan aturan yang aktif setelah konfigurasi diterapkan:
+// aturan di disable dilewati dan bobot diganti sesuai weights.
+func Active(cfg config.Config) ([]Rule, error) {
+	if err := cfg.Validate(IDs()); err != nil {
+		return nil, err
+	}
+	var active []Rule
+	for _, r := range All() {
+		if cfg.Disabled(r.ID()) {
+			continue
+		}
+		if w, ok := cfg.Weights[r.ID()]; ok {
+			r = configured{Rule: r, weight: w}
+		}
+		active = append(active, r)
+	}
+	if len(active) == 0 {
+		return nil, fmt.Errorf("semua aturan dimatikan; sisakan setidaknya satu")
+	}
+	return active, nil
 }
 
 func All() []Rule {

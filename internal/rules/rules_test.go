@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Emil-02/skill-spruce/internal/config"
 	"github.com/Emil-02/skill-spruce/internal/scan"
 )
 
@@ -61,5 +62,44 @@ func TestAllWeights(t *testing.T) {
 	}
 	if total != 100 {
 		t.Fatalf("total bobot = %d", total)
+	}
+}
+
+func TestActiveAppliesConfig(t *testing.T) {
+	cfg := config.Default()
+	cfg.Disable = []string{"agent-coverage"}
+	cfg.Weights = map[string]int{"description": 35}
+	active, err := Active(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != len(All())-1 {
+		t.Fatalf("jumlah aturan aktif = %d", len(active))
+	}
+	for _, r := range active {
+		if r.ID() == "agent-coverage" {
+			t.Fatal("aturan yang dimatikan masih aktif")
+		}
+		if r.ID() == "description" {
+			if r.Weight() != 35 {
+				t.Fatalf("bobot = %d", r.Weight())
+			}
+			res := r.Run(context.Background(), doc("isi", "name: demo\ndescription: x"))
+			if res.Weight != 35 {
+				t.Fatalf("bobot hasil = %d", res.Weight)
+			}
+		}
+	}
+}
+
+func TestActiveRejectsInvalidConfig(t *testing.T) {
+	cfg := config.Default()
+	cfg.Disable = []string{"tidak-ada"}
+	if _, err := Active(cfg); err == nil {
+		t.Fatal("id tidak dikenal harus ditolak")
+	}
+	cfg.Disable = IDs()
+	if _, err := Active(cfg); err == nil {
+		t.Fatal("mematikan semua aturan harus ditolak")
 	}
 }

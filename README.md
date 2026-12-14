@@ -34,10 +34,26 @@ skill-spruce check . --format json
 skill-spruce check . --format sarif -o skill.sarif
 skill-spruce check . --format badge -o badge.svg
 skill-spruce check . --ci --fail-on high   # untuk pipeline
+skill-spruce check . --ci --min-score 80   # gagal bila skor di bawah 80
 skill-spruce rules                         # lihat daftar aturan
 ```
 
 Kode keluar `0` lolos, `1` ada temuan di atas ambang, `2` error.
+
+## Konfigurasi
+
+Simpan `.skillspruce.yml` di akar folder yang diperiksa. Semua kunci opsional.
+
+```yaml
+fail_on: high        # ambang severity untuk --ci: low | medium | high | critical
+min_score: 80        # --ci juga gagal bila skor di bawah angka ini
+disable:             # matikan aturan yang tidak relevan
+  - agent-coverage
+weights:             # ganti bobot aturan (1–100)
+  description: 25
+```
+
+File dipakai otomatis oleh `check`. Gunakan `--config FILE` untuk file lain atau `--no-config` untuk mengabaikannya. Flag `--fail-on` dan `--min-score` menimpa isi file. Id aturan atau kunci yang salah ketik langsung ditolak beserta nomor barisnya, supaya aturan tidak mati diam-diam.
 
 ## Contoh hasil
 

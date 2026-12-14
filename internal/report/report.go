@@ -12,6 +12,10 @@ import (
 type Payload struct {
 	Root   string       `json:"root"`
 	Report score.Report `json:"report"`
+	// Config adalah path file konfigurasi yang dipakai, kosong bila bawaan.
+	Config   string   `json:"config,omitempty"`
+	Disabled []string `json:"disabled,omitempty"`
+	MinScore int      `json:"min_score,omitempty"`
 }
 
 func Render(w io.Writer, p Payload, format string) error {
@@ -32,6 +36,12 @@ func Render(w io.Writer, p Payload, format string) error {
 func renderText(w io.Writer, p Payload) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "skill-spruce — %s\n", p.Root)
+	if p.Config != "" {
+		fmt.Fprintf(&b, "Konfigurasi: %s\n", p.Config)
+	}
+	if len(p.Disabled) > 0 {
+		fmt.Fprintf(&b, "Aturan dimatikan: %s\n", strings.Join(p.Disabled, ", "))
+	}
 	b.WriteString(strings.Repeat("─", 56) + "\n")
 	if len(p.Report.Files) == 0 {
 		b.WriteString("! tidak ada SKILL.md / AGENTS.md yang bisa diaudit\n")
@@ -54,6 +64,13 @@ func renderText(w io.Writer, p Payload) error {
 	}
 	b.WriteString(strings.Repeat("─", 56) + "\n")
 	fmt.Fprintf(&b, "Skor: %d/100 (%s) — %d file skill\n", p.Report.Score, p.Report.Grade, len(p.Report.Files))
+	if p.MinScore > 0 {
+		status := "terpenuhi"
+		if p.Report.Score < p.MinScore {
+			status = "TIDAK terpenuhi"
+		}
+		fmt.Fprintf(&b, "Ambang skor: %d (%s)\n", p.MinScore, status)
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }
