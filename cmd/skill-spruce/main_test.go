@@ -118,3 +118,75 @@ func TestCheckConfigErrors(t *testing.T) {
 		t.Fatalf("code=%d err=%s", code, errOut)
 	}
 }
+
+func fixCmd(args []string, out, errOut *bytes.Buffer) int { return runFix(args, out, errOut) }
+
+const bareSkill = "# Rilis Aplikasi\n\nMembantu menyiapkan catatan rilis dan menaikkan versi aplikasi.\n"
+
+func TestFixDryRunDoesNotWrite(t *testing.T) {
+	root := writeFiles(t, map[string]string{"skills/rilis/SKILL.md": bareSkill, "skills/ok/SKILL.md": goodSkill})
+	code, out, errOut := run(t, fixCmd, root)
+	if code != 0 {
+		t.Fatalf("code=%d err=%s", code, errOut)
+	}
+	if !strings.Contains(out, "--- a/skills/rilis/SKILL.md") || !strings.Contains(out, "+name: rilis") || strings.Contains(out, "skills/ok") {
+		t.Fatalf("diff salah:\n%s", out)
+	}
+	if !strings.Contains(errOut, "1 file punya usulan") {
+		t.Fatalf("ringkasan = %s", errOut)
+	}
+	got, _ := os.ReadFile(filepath.Join(root, "skills/rilis/SKILL.md"))
+	if string(got) != bareSkill {
+		t.Fatal("dry-run tidak boleh mengubah file")
+	}
+	code2, out2, _ := run(t, fixCmd, "--dry-run", root)
+	if code2 != 0 || out2 != out {
+		t.Fatal("--dry-run eksplisit harus sama dengan bawaan")
+	}
+}
+
+func TestFixWriteThenCheckPasses(t *testing.T) {
+	root := writeFiles(t, map[string]string{"skills/rilis/SKILL.md": bareSkill})
+	file := filepath.Join(root, "skills/rilis/SKILL.md")
+	if err := os.Chmod(file, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := run(t, fixCmd, "--write", file)
+	if code != 0 || !strings.Contains(out, "diperbarui: SKILL.md") {
+		t.Fatalf("code=%d out=%s err=%s", code, out, errOut)
+	}
+	info, _ := os.Stat(file)
+	if info.Mode().Perm() != 0o640 {
+		t.Fatalf("izin file berubah: %v", info.Mode().Perm())
+	}
+	_, report, _ := run(t, check, "--format", "json", root)
+	for _, id := range []string{`"id":"frontmatter","title":"Frontmatter valid","status":"pass"`, `"id":"description","title":"Deskripsi spesifik","status":"pass"`} {
+		if !strings.Contains(report, id) {
+			t.Fatalf("setelah --write, %s belum lolos:\n%s", id, report)
+		}
+	}
+	_, out, errOut = run(t, fixCmd, root)
+	if out != "" || !strings.Contains(errOut, "tidak ada usulan") {
+		t.Fatalf("jalankan ulang harus tanpa usulan: out=%s err=%s", out, errOut)
+	}
+}
+
+func TestFixRespectsConfigAndFlags(t *testing.T) {
+	root := writeFiles(t, map[string]string{
+		"SKILL.md":         "---\ndescription: pendek\n---\n# Demo\n\nMenyusun changelog dari commit.\n",
+		".skillspruce.yml": "disable: [description]\n",
+	})
+	_, out, _ := run(t, fixCmd, root)
+	if !strings.Contains(out, "+name: ") || strings.Contains(out, "+description") {
+		t.Fatalf("description dimatikan, hanya name yang boleh diusulkan:\n%s", out)
+	}
+	code, _, errOut := run(t, fixCmd, "--dry-run", "--write", root)
+	if code != 2 || !strings.Contains(errOut, "bersamaan") {
+		t.Fatalf("code=%d err=%s", code, errOut)
+	}
+	empty := writeFiles(t, map[string]string{"AGENTS.md": "# agent\n"})
+	_, _, errOut = run(t, fixCmd, empty)
+	if !strings.Contains(errOut, "tidak ada SKILL.md") {
+		t.Fatalf("err=%s", errOut)
+	}
+}

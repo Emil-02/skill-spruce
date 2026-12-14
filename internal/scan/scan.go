@@ -1,6 +1,7 @@
 package scan
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -38,31 +39,65 @@ func Find(root string, cfg config.Config) ([]Document, error) {
 		if !isSkillFile(path) {
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil || info.Size() > 200<<10 {
-			return nil
+		doc, ok := read(root, path)
+		if ok {
+			docs = append(docs, doc)
 		}
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			return nil
-		}
-		text := string(raw)
-		if strings.Contains(text, "BEGIN:nextjs-agent-rules") {
-			return nil
-		}
-		rel, err := filepath.Rel(root, path)
-		if err != nil {
-			rel = path
-		}
-		kind := "agents"
-		if strings.EqualFold(d.Name(), "skill.md") {
-			kind = "skill"
-		}
-		fm, body := splitFrontmatter(text)
-		docs = append(docs, Document{Path: filepath.ToSlash(rel), Kind: kind, Frontmatter: fm, Body: body})
 		return nil
 	})
 	return docs, err
+}
+
+const maxSize = 200 << 10
+
+// read memuat satu file skill. File yang terlalu besar, tidak terbaca, atau
+// dibuat otomatis oleh Next.js dilewati.
+func read(root, path string) (Document, bool) {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > maxSize {
+		return Document{}, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return Document{}, false
+	}
+	text := string(raw)
+	if strings.Contains(text, "BEGIN:nextjs-agent-rules") {
+		return Document{}, false
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		rel = path
+	}
+	kind := "agents"
+	if strings.EqualFold(filepath.Base(path), "skill.md") {
+		kind = "skill"
+	}
+	fm, body := splitFrontmatter(text)
+	return Document{Path: filepath.ToSlash(rel), Kind: kind, Frontmatter: fm, Body: body}, true
+}
+
+// Load memindai direktori, atau memuat satu file bila path menunjuk file.
+// root adalah direktori acuan untuk Path relatif di setiap dokumen.
+func Load(path string, cfg config.Config) (root string, docs []Document, err error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return "", nil, err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", nil, err
+	}
+	if info.IsDir() {
+		docs, err := Find(abs, cfg)
+		return abs, docs, err
+	}
+	root = filepath.Dir(abs)
+	doc, ok := read(root, abs)
+	if !ok {
+		return root, nil, fmt.Errorf("tidak dapat membaca %s sebagai file skill", path)
+	}
+	return root, []Document{doc}, nil
 }
 
 func isSkillFile(path string) bool {

@@ -8,10 +8,12 @@ import (
 	"strconv"
 
 	"github.com/Emil-02/skill-spruce/internal/config"
+	"github.com/Emil-02/skill-spruce/internal/fix"
 	"github.com/Emil-02/skill-spruce/internal/report"
 	"github.com/Emil-02/skill-spruce/internal/rules"
 	"github.com/Emil-02/skill-spruce/internal/scan"
 	"github.com/Emil-02/skill-spruce/internal/score"
+	"github.com/Emil-02/skill-spruce/internal/udiff"
 )
 
 var version = "0.1.0"
@@ -24,6 +26,8 @@ func main() {
 	switch os.Args[1] {
 	case "check":
 		os.Exit(runCheck(os.Args[2:], os.Stdout, os.Stderr))
+	case "fix":
+		os.Exit(runFix(os.Args[2:], os.Stdout, os.Stderr))
 	case "rules":
 		for _, r := range rules.All() {
 			fmt.Printf("%-16s %-3d %-8s %s\n", r.ID(), r.Weight(), r.Severity(), r.Title())
@@ -194,6 +198,98 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
+func runFix(args []string, stdout, stderr io.Writer) int {
+	var (
+		dryRun, write bool
+		cf            configFlags
+	)
+	f := flags{values: map[string]*string{}, bools: map[string]*bool{"--dry-run": &dryRun, "--write": &write}}
+	f.values["--config"] = &cf.path
+	f.bools["--no-config"] = &cf.none
+	pos, err := f.parse(args)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if dryRun && write {
+		return fail(stderr, fmt.Errorf("--dry-run dan --write tidak bisa dipakai bersamaan"))
+	}
+	if len(pos) > 1 {
+		return fail(stderr, fmt.Errorf("argumen tidak dikenal: %s", pos[1]))
+	}
+	path := "."
+	if len(pos) == 1 {
+		path = pos[0]
+	}
+	root, err := filepath.Abs(path)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if info, err := os.Stat(root); err == nil && !info.IsDir() {
+		root = filepath.Dir(root)
+	}
+	cfg, _, err := cf.load(root)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	root, docs, err := scan.Load(path, cfg)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	en := fix.Enabled{Frontmatter: !cfg.Disabled("frontmatter"), Description: !cfg.Disabled("description")}
+
+	changed, skills := 0, 0
+	for _, doc := range docs {
+		if doc.Kind != "skill" {
+			continue
+		}
+		skills++
+		full := filepath.Join(root, filepath.FromSlash(doc.Path))
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		dirName := filepath.Base(filepath.Dir(full))
+		res := fix.Propose(string(raw), dirName, en)
+		for _, m := range res.Manual {
+			fmt.Fprintf(stderr, "%s: %s\n", doc.Path, m)
+		}
+		if res.After == string(raw) {
+			continue
+		}
+		changed++
+		if write {
+			info, err := os.Stat(full)
+			if err != nil {
+				return fail(stderr, err)
+			}
+			if err := os.WriteFile(full, []byte(res.After), info.Mode().Perm()); err != nil {
+				return fail(stderr, err)
+			}
+			fmt.Fprintf(stdout, "diperbarui: %s\n", doc.Path)
+			for _, n := range res.Notes {
+				fmt.Fprintf(stdout, "  - %s\n", n)
+			}
+			continue
+		}
+		for _, n := range res.Notes {
+			fmt.Fprintf(stdout, "# %s: %s\n", doc.Path, n)
+		}
+		fmt.Fprint(stdout, udiff.Unified("a/"+doc.Path, "b/"+doc.Path, string(raw), res.After, 3))
+	}
+
+	switch {
+	case skills == 0:
+		fmt.Fprintln(stderr, "skill-spruce: tidak ada SKILL.md yang bisa diperbaiki")
+	case changed == 0:
+		fmt.Fprintln(stderr, "skill-spruce: tidak ada usulan perbaikan untuk frontmatter dan description")
+	case write:
+		fmt.Fprintf(stderr, "skill-spruce: %d file diperbarui; periksa hasilnya dengan git diff\n", changed)
+	default:
+		fmt.Fprintf(stderr, "skill-spruce: %d file punya usulan perbaikan (belum ada file yang diubah). Periksa kalimat yang diusulkan, lalu jalankan ulang dengan --write untuk menerapkan.\n", changed)
+	}
+	return 0
+}
+
 func relTo(root, path string) string {
 	if path == "" {
 		return ""
@@ -218,6 +314,7 @@ func usage(w io.Writer) {
 
 Pemakaian:
   skill-spruce check [path] [opsi]
+  skill-spruce fix [path] [--dry-run | --write]
   skill-spruce rules
   skill-spruce version
 
@@ -227,6 +324,11 @@ Opsi check:
   --ci                                keluar kode 1 bila ada temuan di atas ambang
   --fail-on low|medium|high|critical  ambang severity untuk --ci (default: high)
   --min-score N                       --ci juga gagal bila skor di bawah N
+
+Opsi fix:
+  --dry-run                           tampilkan usulan sebagai diff tanpa mengubah file (bawaan)
+  --write                             terapkan usulan ke file
+  fix hanya menyentuh frontmatter (name, description) SKILL.md.
 
 Konfigurasi:
   --config FILE                       pakai file konfigurasi tertentu
@@ -238,5 +340,7 @@ Contoh:
   skill-spruce check .
   skill-spruce check --format badge -o badge.svg .
   skill-spruce check --ci --fail-on high --min-score 80 .
+  skill-spruce fix . > usulan.patch
+  skill-spruce fix --write skills/rilis/SKILL.md
 `)
 }

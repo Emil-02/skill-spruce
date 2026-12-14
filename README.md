@@ -35,10 +35,23 @@ skill-spruce check . --format sarif -o skill.sarif
 skill-spruce check . --format badge -o badge.svg
 skill-spruce check . --ci --fail-on high   # untuk pipeline
 skill-spruce check . --ci --min-score 80   # gagal bila skor di bawah 80
+skill-spruce fix .                         # usulan perbaikan frontmatter & deskripsi
 skill-spruce rules                         # lihat daftar aturan
 ```
 
 Kode keluar `0` lolos, `1` ada temuan di atas ambang, `2` error.
+
+## Perbaikan otomatis
+
+`skill-spruce fix` mengusulkan perbaikan untuk aturan `frontmatter` dan `description` pada `SKILL.md`: menambahkan `name` dari nama folder, mengisi atau mengganti deskripsi placeholder dari judul dan paragraf pertama, serta menambahkan kalimat pemicu ("Gunakan skill ini saat ...").
+
+```sh
+skill-spruce fix .                 # tampilkan usulan sebagai diff, tidak ada file yang diubah
+skill-spruce fix . > usulan.patch  # simpan usulan, terapkan nanti dengan git apply
+skill-spruce fix --write .         # terapkan usulan ke file
+```
+
+Tanpa `--write`, `fix` hanya membaca. Isi skill di luar frontmatter tidak pernah disentuh, dan line ending serta BOM file dipertahankan. Kalimat yang diusulkan dibuat secara mekanis, jadi baca dulu sebelum menerapkannya. Bila deskripsi tidak bisa diperbaiki otomatis, `fix` memberi tahu file mana yang perlu ditulis manual. Aturan yang dimatikan di konfigurasi tidak ikut diperbaiki.
 
 ## Konfigurasi
 

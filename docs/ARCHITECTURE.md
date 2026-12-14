@@ -1,14 +1,16 @@
 # Arsitektur
 
-`skill-spruce` adalah satu binary Go tanpa dependensi eksternal. Ia hanya membaca file dan menulis laporan.
+`skill-spruce` adalah satu binary Go tanpa dependensi eksternal. Ia membaca file dan menulis laporan; satu-satunya perintah yang mengubah file adalah `fix --write`.
 
 ```
-cmd/skill-spruce   → CLI (flag standar: check, rules, version)
-internal/scan      → cari file SKILL.md / AGENTS.md / GEMINI.md / .cursor/rules/*.mdc
-internal/rules     → tujuh aturan + interface Rule
+cmd/skill-spruce   → CLI: check, fix, rules, version
+internal/scan      → cari file SKILL.md / AGENTS.md / GEMINI.md / .cursor/rules/*.mdc, baca field frontmatter
+internal/rules     → tujuh aturan + interface Rule, penerapan konfigurasi (Active)
 internal/score     → agregasi bobot, grade, pembatasan skor kritis
 internal/report    → formatter text / json / sarif / badge
-internal/config    → konfigurasi opsional (rencana Fase 2)
+internal/config    → parser .skillspruce.yml (subset YAML, tanpa dependensi)
+internal/fix       → usulan perbaikan frontmatter dan description
+internal/udiff     → unified diff untuk menampilkan usulan
 ```
 
 ## Kontrak aturan
@@ -39,4 +41,4 @@ Aturan baru tinggal mengimplementasikan interface ini dan didaftarkan di `rules.
 
 ## Keamanan
 
-Tidak ada jaringan, tidak ada eksekusi perintah dari konten skill, tidak ada penulisan file. File yang mengandung pola berbahaya hanya dilaporkan, bukan dijalankan.
+Tidak ada jaringan dan tidak ada eksekusi perintah dari konten skill. File hanya ditulis oleh `fix --write`, dan hanya bagian frontmatter `SKILL.md` yang diubah. File yang mengandung pola berbahaya hanya dilaporkan, bukan dijalankan.
