@@ -36,6 +36,7 @@ skill-spruce check . --format badge -o badge.svg
 skill-spruce check . --ci --fail-on high   # untuk pipeline
 skill-spruce check . --ci --min-score 80   # gagal bila skor di bawah 80
 skill-spruce fix .                         # usulan perbaikan frontmatter & deskripsi
+skill-spruce diff --base origin/main .      # cek regresi dibanding branch utama
 skill-spruce rules                         # lihat daftar aturan
 ```
 
@@ -53,6 +54,19 @@ skill-spruce fix --write .         # terapkan usulan ke file
 
 Tanpa `--write`, `fix` hanya membaca. Isi skill di luar frontmatter tidak pernah disentuh, dan line ending serta BOM file dipertahankan. Kalimat yang diusulkan dibuat secara mekanis, jadi baca dulu sebelum menerapkannya. Bila deskripsi tidak bisa diperbaiki otomatis, `fix` memberi tahu file mana yang perlu ditulis manual. Aturan yang dimatikan di konfigurasi tidak ikut diperbaiki.
 
+## Membandingkan dua versi
+
+`skill-spruce diff` menunjukkan apakah perubahan skill menurunkan kualitas: skor total, aturan yang statusnya berubah, dan skor tiap file.
+
+```sh
+skill-spruce diff skills-lama/ skills-baru/       # dua folder atau dua file
+skill-spruce diff --base origin/main .            # bandingkan dengan branch utama di git
+skill-spruce diff --base origin/main --ci .       # kode keluar 1 bila kualitas turun
+skill-spruce diff --base v0.1.0 --format json .
+```
+
+Dengan `--base`, file skill di ref tersebut diambil lewat `git archive` ke folder sementara lalu dibandingkan dengan working tree. Folder yang belum ada di ref dianggap kosong. Regresi berarti skor total turun, ada aturan yang memburuk, atau ada file yang skornya turun. Kedua versi dinilai dengan konfigurasi yang sama dari versi baru.
+
 ## Konfigurasi
 
 Simpan `.skillspruce.yml` di akar folder yang diperiksa. Semua kunci opsional.
@@ -66,7 +80,7 @@ weights:             # ganti bobot aturan (1–100)
   description: 25
 ```
 
-File dipakai otomatis oleh `check`. Gunakan `--config FILE` untuk file lain atau `--no-config` untuk mengabaikannya. Flag `--fail-on` dan `--min-score` menimpa isi file. Id aturan atau kunci yang salah ketik langsung ditolak beserta nomor barisnya, supaya aturan tidak mati diam-diam.
+File dipakai otomatis oleh `check`, `fix`, dan `diff`. Gunakan `--config FILE` untuk file lain atau `--no-config` untuk mengabaikannya. Flag `--fail-on` dan `--min-score` menimpa isi file. Id aturan atau kunci yang salah ketik langsung ditolak beserta nomor barisnya, supaya aturan tidak mati diam-diam.
 
 ## Contoh hasil
 

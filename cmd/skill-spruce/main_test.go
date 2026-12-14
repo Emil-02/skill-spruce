@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -188,5 +189,112 @@ func TestFixRespectsConfigAndFlags(t *testing.T) {
 	_, _, errOut = run(t, fixCmd, empty)
 	if !strings.Contains(errOut, "tidak ada SKILL.md") {
 		t.Fatalf("err=%s", errOut)
+	}
+}
+
+func diffCmd(args []string, out, errOut *bytes.Buffer) int { return runDiff(args, out, errOut) }
+
+const placeholderSkill = `---
+name: demo
+description: Replace with description of the skill and when to use it.
+---
+Jangan pernah mencetak secret mentah.
+Jangan auto-push tanpa konfirmasi.
+Mendukung OpenCode dan Claude Code.
+`
+
+func TestDiffTwoDirectories(t *testing.T) {
+	old := writeFiles(t, map[string]string{"SKILL.md": goodSkill})
+	updated := writeFiles(t, map[string]string{"SKILL.md": placeholderSkill})
+	code, out, errOut := run(t, diffCmd, "--ci", old, updated)
+	if code != 1 || !strings.Contains(errOut, "kualitas skill turun") {
+		t.Fatalf("regresi harus gagal di --ci: code=%d err=%s", code, errOut)
+	}
+	if !strings.Contains(out, "✗ description") || !strings.Contains(out, "regresi") {
+		t.Fatalf("keluaran:\n%s", out)
+	}
+	code, out, _ = run(t, diffCmd, "--ci", updated, old)
+	if code != 0 || !strings.Contains(out, "tidak ada regresi") {
+		t.Fatalf("perbaikan tidak boleh gagal: code=%d\n%s", code, out)
+	}
+	code, _, _ = run(t, diffCmd, old, updated)
+	if code != 0 {
+		t.Fatal("tanpa --ci kode keluar harus 0")
+	}
+}
+
+func TestDiffTwoFilesWithDifferentNames(t *testing.T) {
+	root := writeFiles(t, map[string]string{"v1/SKILL.md": goodSkill, "v2/SKILL.md": placeholderSkill})
+	_, out, errOut := run(t, diffCmd, "--format", "json", filepath.Join(root, "v1/SKILL.md"), filepath.Join(root, "v2/SKILL.md"))
+	if !strings.Contains(out, `"regression": true`) || strings.Contains(out, `"old": null`) {
+		t.Fatalf("dua file harus dipasangkan:\n%s\n%s", out, errOut)
+	}
+}
+
+func TestDiffAgainstGitBase(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git tidak tersedia")
+	}
+	root := writeFiles(t, map[string]string{"skills/demo/SKILL.md": goodSkill, "README.md": "# repo\n"})
+	gitRun := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	gitRun("init", "-q", "-b", "main")
+	gitRun("add", "-A")
+	gitRun("commit", "-q", "-m", "awal")
+
+	if err := os.WriteFile(filepath.Join(root, "skills/demo/SKILL.md"), []byte(placeholderSkill), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "skills/baru"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "skills/baru/SKILL.md"), []byte(goodSkill), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := run(t, diffCmd, "--base", "main", "--ci", root)
+	if code != 1 {
+		t.Fatalf("code=%d\n%s\n%s", code, out, errOut)
+	}
+	for _, want := range []string{"lama: main:", "baru: working tree", "skills/demo/SKILL.md  100 →", "+ skills/baru/SKILL.md", "✗ description"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("tidak ada %q:\n%s", want, out)
+		}
+	}
+
+	// Folder yang belum ada di ref dianggap kosong, bukan galat.
+	code, out, errOut = run(t, diffCmd, "--base", "main", filepath.Join(root, "skills/baru"))
+	if code != 0 || !strings.Contains(out, "(0 file)") || !strings.Contains(out, "+ SKILL.md") {
+		t.Fatalf("code=%d\n%s\n%s", code, out, errOut)
+	}
+
+	code, _, errOut = run(t, diffCmd, "--base", "tidak-ada", root)
+	if code != 2 || !strings.Contains(errOut, "ref tidak ditemukan") {
+		t.Fatalf("code=%d err=%s", code, errOut)
+	}
+	code, _, errOut = run(t, diffCmd, "--base", "--upload-pack=x", root)
+	if code != 2 || !strings.Contains(errOut, "ref tidak valid") {
+		t.Fatalf("ref berawalan - harus ditolak: code=%d err=%s", code, errOut)
+	}
+	notRepo := writeFiles(t, map[string]string{"SKILL.md": goodSkill})
+	code, _, errOut = run(t, diffCmd, "--base", "main", notRepo)
+	if code != 2 || !strings.Contains(errOut, "bukan bagian dari repositori git") {
+		t.Fatalf("code=%d err=%s", code, errOut)
+	}
+}
+
+func TestDiffUsage(t *testing.T) {
+	code, _, errOut := run(t, diffCmd, ".")
+	if code != 2 || !strings.Contains(errOut, "diff LAMA BARU") {
+		t.Fatalf("code=%d err=%s", code, errOut)
+	}
+	code, _, _ = run(t, diffCmd, "--base", "main", "a", "b")
+	if code != 2 {
+		t.Fatalf("--base dengan dua path harus galat, code=%d", code)
 	}
 }

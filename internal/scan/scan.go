@@ -36,7 +36,7 @@ func Find(root string, cfg config.Config) ([]Document, error) {
 			}
 			return nil
 		}
-		if !isSkillFile(path) {
+		if !IsSkillFile(path) {
 			return nil
 		}
 		doc, ok := read(root, path)
@@ -100,9 +100,10 @@ func Load(path string, cfg config.Config) (root string, docs []Document, err err
 	return root, []Document{doc}, nil
 }
 
-func isSkillFile(path string) bool {
+// IsSkillFile melaporkan apakah nama file termasuk file instruksi agent yang diaudit.
+func IsSkillFile(path string) bool {
 	base := strings.ToLower(filepath.Base(path))
-	normalized := filepath.ToSlash(path)
+	normalized := "/" + strings.TrimPrefix(filepath.ToSlash(path), "/")
 	switch base {
 	case "skill.md", "agents.md", "gemini.md", "claude.md":
 		return true
