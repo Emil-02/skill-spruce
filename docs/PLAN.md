@@ -8,9 +8,9 @@ Saya sudah punya resep yang terbukti lewat `gh-spruce`: pindai → skor 0–100 
 
 ## Prinsip
 
-- **Read-only.** Tidak mengubah file skill tanpa konfirmasi.
+- **Read-only.** Tidak mengubah file skill tanpa konfirmasi; hanya `fix --write` yang menulis.
 - **Menjelaskan, bukan menghakimi.** Setiap temuan punya alasan dan saran.
-- **Ringan.** Satu binary Go, tanpa dependensi eksternal, tanpa jaringan.
+- **Ringan.** Satu binary Go, tanpa dependensi eksternal, tanpa jaringan. `diff --base` memanggil `git` yang sudah terpasang.
 - **Bisa dipakai di CI.** Keluaran JSON/SARIF dan mode `--ci`.
 
 ## Tujuh aturan
@@ -37,10 +37,10 @@ Saya sudah punya resep yang terbukti lewat `gh-spruce`: pindai → skor 0–100 
 - Perhitungan skor: `earned / total × 100`, `warning` dapat setengah bobot, temuan `critical` membatasi skor ke 40.
 - Keluaran `text`, `json`, `sarif`, `badge`.
 
-### Fase 2 — Pengalaman pakai
-- `skill-spruce fix --dry-run` — usulan perbaikan otomatis untuk `frontmatter` dan `description`.
-- Konfigurasi `.skillspruce.yml`: matikan aturan, ubah bobot, atur ambang.
-- Bandingkan dua versi skill (`skill-spruce diff`) untuk melihat regresi kualitas.
+### Fase 2 — Pengalaman pakai (selesai)
+- `skill-spruce fix` — usulan perbaikan otomatis untuk `frontmatter` dan `description`. Bawaannya dry-run berupa unified diff; file baru diubah dengan `--write`.
+- Konfigurasi `.skillspruce.yml`: matikan aturan (`disable`), ubah bobot (`weights`), atur ambang (`fail_on`, `min_score`).
+- Bandingkan dua versi skill (`skill-spruce diff`), termasuk terhadap ref git lewat `--base`, untuk melihat regresi kualitas.
 
 ### Fase 3 — Ekosistem
 - GitHub Action resmi (`action.yml`).

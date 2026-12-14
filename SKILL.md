@@ -24,7 +24,8 @@ Gunakan saat membuat atau mengubah `SKILL.md`, `AGENTS.md`, atau rule Cursor. Ja
 ## Alur kerja
 
 1. `skill-spruce check .`
-2. Baca temuan dan perbaiki.
-3. Ulangi sampai skor memuaskan.
+2. Baca temuan. Untuk frontmatter dan deskripsi, lihat usulan `skill-spruce fix .` lalu terapkan dengan `--write` setelah user setuju.
+3. Perbaiki temuan lain secara manual dan ulangi sampai skor memuaskan.
+4. Sebelum membuka pull request, jalankan `skill-spruce diff --base origin/main .` untuk memastikan kualitas tidak turun.
 
 Detail aturan ada di [docs/PLAN.md](docs/PLAN.md).
