@@ -63,18 +63,43 @@ func (r Frontmatter) Run(_ context.Context, doc scan.Document) Result {
 	if strings.TrimSpace(doc.Frontmatter) == "" {
 		return result(r, doc, "fail", "tidak ada frontmatter", "tambahkan blok --- dengan name dan description")
 	}
-	fm := strings.ToLower(doc.Frontmatter)
 	missing := []string{}
-	if !strings.Contains(fm, "name:") {
-		missing = append(missing, "name")
-	}
-	if !strings.Contains(fm, "description:") {
-		missing = append(missing, "description")
+	for _, key := range []string{"name", "description"} {
+		if v, ok := scan.FieldValue(doc.Frontmatter, key); !ok || strings.TrimSpace(v) == "" {
+			missing = append(missing, key)
+		}
 	}
 	if len(missing) > 0 {
 		return result(r, doc, "fail", "frontmatter kurang: "+strings.Join(missing, ", "), "lengkapi field tersebut")
 	}
 	return result(r, doc, "pass", "", "")
+}
+
+// MinDescription adalah panjang minimum deskripsi sebelum dianggap terlalu pendek.
+const MinDescription = 40
+
+var (
+	placeholders = []string{"replace", "todo", "deskripsi di sini", "replace with"}
+	triggers     = []string{"when", "kapan", "use", "pakai", "sebelum", "saat", "jika", "gunakan"}
+)
+
+// IsPlaceholder melaporkan apakah deskripsi masih berupa teks templat.
+func IsPlaceholder(desc string) bool {
+	return containsAny(strings.ToLower(desc), placeholders)
+}
+
+// HasTrigger melaporkan apakah deskripsi menyebut kapan skill dipakai.
+func HasTrigger(desc string) bool {
+	return containsAny(strings.ToLower(desc), triggers)
+}
+
+func containsAny(s string, words []string) bool {
+	for _, w := range words {
+		if strings.Contains(s, w) {
+			return true
+		}
+	}
+	return false
 }
 
 type Description struct{ base }
@@ -83,25 +108,15 @@ func (r Description) Run(_ context.Context, doc scan.Document) Result {
 	if res, ok := skipNonSkill(r, doc); ok {
 		return res
 	}
-	fm := strings.ToLower(doc.Frontmatter)
-	desc := strings.ToLower(doc.Frontmatter)
-	for _, key := range []string{"name:", "description:", "license:", "allowed-tools:", ">", "|"} {
-		desc = strings.ReplaceAll(desc, key, " ")
-	}
-	desc = strings.Join(strings.Fields(desc), " ")
-	if len(desc) < 40 {
+	desc, _ := scan.FieldValue(doc.Frontmatter, "description")
+	if len(desc) < MinDescription {
 		return result(r, doc, "warn", "deskripsi terlalu pendek", "jelaskan apa dan kapan skill dipakai")
 	}
-	for _, bad := range []string{"replace", "todo", "deskripsi di sini", "replace with"} {
-		if strings.Contains(fm, bad) {
-			return result(r, doc, "fail", "deskripsi masih placeholder", "tulis deskripsi yang spesifik")
-		}
+	if IsPlaceholder(desc) {
+		return result(r, doc, "fail", "deskripsi masih placeholder", "tulis deskripsi yang spesifik")
 	}
-	triggers := []string{"when", "kapan", "use", "pakai", "sebelum", "saat", "jika", "gunakan"}
-	for _, t := range triggers {
-		if strings.Contains(fm, t) {
-			return result(r, doc, "pass", "", "")
-		}
+	if HasTrigger(desc) {
+		return result(r, doc, "pass", "", "")
 	}
 	return result(r, doc, "warn", "deskripsi tidak menyebut pemicu", "tambahkan kalimat 'Gunakan skill ini saat ...'")
 }

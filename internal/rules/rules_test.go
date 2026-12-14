@@ -103,3 +103,34 @@ func TestActiveRejectsInvalidConfig(t *testing.T) {
 		t.Fatal("mematikan semua aturan harus ditolak")
 	}
 }
+
+func TestFrontmatterChecksFieldValues(t *testing.T) {
+	cases := map[string]string{
+		"name: demo\ndescription:":                          "fail",
+		"name:\ndescription: Gunakan saat commit.":          "fail",
+		"metadata:\n  name: x\ndescription: Gunakan saat x": "fail",
+		"name: demo\ndescription: >\n  Gunakan saat x":      "pass",
+	}
+	for fm, want := range cases {
+		if got := (Frontmatter{}).Run(context.Background(), doc("isi", fm)); got.Status != want {
+			t.Errorf("%q: status = %s, ingin %s (%s)", fm, got.Status, want, got.Message)
+		}
+	}
+}
+
+func TestDescriptionReadsOnlyDescriptionField(t *testing.T) {
+	// Kata "todo" di name tidak boleh membuat deskripsi dianggap placeholder.
+	named := doc("isi", "name: todo-app\ndescription: Gunakan skill ini saat mengelola daftar tugas di aplikasi.")
+	if got := (Description{}).Run(context.Background(), named); got.Status != "pass" {
+		t.Fatalf("status = %s (%s)", got.Status, got.Message)
+	}
+	// Pemicu di field lain tidak dihitung sebagai pemicu deskripsi.
+	other := doc("isi", "name: gunakan-saat\ndescription: Membantu merapikan berkas konfigurasi proyek dengan rapi.")
+	if got := (Description{}).Run(context.Background(), other); got.Status != "warn" {
+		t.Fatalf("status = %s (%s)", got.Status, got.Message)
+	}
+	block := doc("isi", "name: demo\ndescription: >\n  Pakai skill ini sebelum rilis untuk memeriksa catatan\n  perubahan dan versi.")
+	if got := (Description{}).Run(context.Background(), block); got.Status != "pass" {
+		t.Fatalf("block scalar: status = %s (%s)", got.Status, got.Message)
+	}
+}
