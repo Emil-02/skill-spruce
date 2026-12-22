@@ -18,7 +18,7 @@ import (
 	"github.com/Emil-02/skill-spruce/internal/udiff"
 )
 
-var version = "0.2.0"
+var version = "0.2.1"
 
 func main() {
 	if len(os.Args) < 2 {
